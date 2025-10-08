@@ -2,12 +2,12 @@ import express from 'express';
 import crypto from 'crypto';
 import cookie from 'cookie-parser';
 import csv from 'csv-parser';
-import { createReadStream, readFileSync, writeFileSync } from 'fs';
+import { createReadStream, createWriteStream, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import poi from './Poi.js';
 import multer from 'multer';
-import csv_writer from 'csv-writer';
+import { parse, write } from "fast-csv";
 
 const storage = multer.diskStorage({
     destination: 'uploads/',
@@ -44,26 +44,21 @@ const a = (p: string, data: any) => w(p, `${r(p)}${data}`);
 
 // удалить в csv по id
 const delcsv = async (p: string, id: number) => {
-    const csv: any = await readcsv(p);
+    const rows: any[] = [];
 
-    const writer = csv_writer.createObjectCsvWriter({
-        path: p,
-        header: csv
+    await new Promise<void>((resolve, reject) => {
+        createReadStream(p)
+            .pipe(parse({ headers: true }))
+            .on("error", reject)
+            .on("data", (row) => rows.push(row))
+            .on("end", resolve);
     });
 
-    let realId = -1;
+    const filtered = rows.filter((r) => Number(r.id) !== id);
+    if (filtered.length === rows.length) return null;
 
-    csv.forEach((item: any, i: number) => {
-        if (Number(item.id) === id) {
-            realId = id;
-        }
-    });
-
-    if (realId < 0) return null;
-
-    csv.splice(realId, 1);
-
-    writer.writeRecords(csv);
+    const ws = createWriteStream(p);
+    write(filtered, { headers: true }).pipe(ws);
 };
 
 // обновление значения в csv
